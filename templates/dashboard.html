@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>StreetLens Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 40px; background: #f4f4f4; }
+        h1 { color: #222; }
+        table { width: 100%; border-collapse: collapse; background: white; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background: #333; color: white; }
+        tr:hover { background: #f1f1f1; }
+        .status { padding: 4px 10px; border-radius: 12px; font-size: 12px; color: white; }
+        .Reported { background: #999; }
+        .Verified { background: #3b82f6; }
+        .Assigned { background: #f59e0b; }
+        .In-Progress { background: #f97316; }
+        .Resolved { background: #22c55e; }
+    </style>
+</head>
+<body>
+    <h1>StreetLens — Complaints Dashboard</h1>
+    <table id="complaintsTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Issue Type</th>
+                <th>Confidence</th>
+                <th>Location</th>
+                <th>Concern Authority</th>
+                <th>Status</th>
+                <th>Reported At</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody">
+            <!-- Rows inserted here by JavaScript -->
+        </tbody>
+    </table>
+
+    <script>
+        async function loadComplaints() {
+            const response = await fetch("/complaints");
+            const data = await response.json();
+
+            const tableBody = document.getElementById("tableBody");
+            tableBody.innerHTML = "";
+
+            data.forEach(row => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td>${row.id}</td>
+                    <td>${row.issue_type}</td>
+                    <td>${row.confidence_score ?? "-"}</td>
+                    <td>${row.latitude}, ${row.longitude}</td>
+                    <td>${row.concern_authority}</td>
+                    <td><span class="status ${row.status.replace(' ', '-')}">${row.status}</span></td>
+                    <td>${new Date(row.created_at).toLocaleString()}</td>
+                `;
+                tableBody.appendChild(tr);
+            });
+        }
+
+        loadComplaints();
+        // Optional: auto-refresh every 10 seconds
+        setInterval(loadComplaints, 10000);
+    </script>
+</body>
+</html>

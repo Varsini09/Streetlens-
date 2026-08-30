@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Track My Reports - StreetLens</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 600px; margin: 30px auto; padding: 0 20px; }
+        h1 { color: #222; font-size: 22px; }
+        input, button { width: 100%; padding: 12px; margin: 8px 0; box-sizing: border-box; font-size: 16px; }
+        button { background: #333; color: white; border: none; border-radius: 6px; cursor: pointer; }
+
+        #rewardCard {
+            display: none; background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white; padding: 20px; border-radius: 12px; margin: 20px 0; text-align: center;
+        }
+        #rewardCard .points { font-size: 32px; font-weight: bold; }
+        #rewardCard .badge { font-size: 14px; opacity: 0.9; margin-top: 4px; }
+
+        .complaint-card {
+            background: white; border: 1px solid #eee; border-radius: 8px;
+            padding: 15px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .complaint-card .top-row { display: flex; justify-content: space-between; align-items: center; }
+        .issue-type { font-weight: bold; text-transform: capitalize; }
+        .status-badge { padding: 4px 12px; border-radius: 12px; font-size: 12px; color: white; }
+        .Reported { background: #999; }
+        .Verified { background: #3b82f6; }
+        .Assigned { background: #f59e0b; }
+        .In-Progress { background: #f97316; }
+        .Resolved { background: #22c55e; }
+        .meta { font-size: 13px; color: #666; margin-top: 6px; }
+
+        #error { color: #991b1b; background: #fee2e2; padding: 10px; border-radius: 6px; display: none; }
+    </style>
+</head>
+<body>
+    <h1>Track My Reports</h1>
+
+    <input type="email" id="emailInput" placeholder="Enter your email">
+    <button id="trackBtn">Track</button>
+
+    <div id="error"></div>
+    <div id="rewardCard">
+        <div class="points" id="pointsDisplay">0</div>
+        <div>points</div>
+        <div class="badge" id="badgeDisplay">Bronze Reporter</div>
+    </div>
+
+    <div id="complaintsList"></div>
+
+    <script>
+        const trackBtn = document.getElementById("trackBtn");
+        const errorDiv = document.getElementById("error");
+        const rewardCard = document.getElementById("rewardCard");
+        const pointsDisplay = document.getElementById("pointsDisplay");
+        const badgeDisplay = document.getElementById("badgeDisplay");
+        const complaintsList = document.getElementById("complaintsList");
+
+        function getBadge(points) {
+            if (points >= 200) return "Gold Reporter 🥇";
+            if (points >= 100) return "Silver Reporter 🥈";
+            return "Bronze Reporter 🥉";
+        }
+
+        trackBtn.addEventListener("click", async () => {
+            const email = document.getElementById("emailInput").value;
+            errorDiv.style.display = "none";
+            rewardCard.style.display = "none";
+            complaintsList.innerHTML = "";
+
+            if (!email) return;
+
+            try {
+                const res = await fetch(`/my-complaints?email=${encodeURIComponent(email)}`);
+                const data = await res.json();
+
+                if (!res.ok) {
+                    errorDiv.textContent = data.error || "Something went wrong";
+                    errorDiv.style.display = "block";
+                    return;
+                }
+
+                pointsDisplay.textContent = data.points;
+                badgeDisplay.textContent = getBadge(data.points);
+                rewardCard.style.display = "block";
+
+                if (data.complaints.length === 0) {
+                    complaintsList.innerHTML = "<p>No complaints reported yet.</p>";
+                }
+
+                data.complaints.forEach(c => {
+                    const div = document.createElement("div");
+                    div.className = "complaint-card";
+                    div.innerHTML = `
+                        <div class="top-row">
+                            <span class="issue-type">${c.issue_type}</span>
+                            <span class="status-badge ${c.status.replace(' ', '-')}">${c.status}</span>
+                        </div>
+                        <div class="meta">
+                            #${c.id} · ${c.concern_authority}<br>
+                            Reported: ${new Date(c.created_at).toLocaleString()}
+                        </div>
+                    `;
+                    complaintsList.appendChild(div);
+                });
+
+            } catch (err) {
+                errorDiv.textContent = "Network error. Is the server running?";
+                errorDiv.style.display = "block";
+            }
+        });
+    </script>
+</body>
+</html>

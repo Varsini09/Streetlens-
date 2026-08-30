@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Report an Issue - StreetLens</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 500px; margin: 20px auto; padding: 0 20px; }
+        h1 { color: #222; font-size: 22px; }
+        input, button { width: 100%; padding: 12px; margin: 8px 0; box-sizing: border-box; font-size: 16px; }
+        button { background: #333; color: white; border: none; border-radius: 6px; cursor: pointer; }
+        button:disabled { background: #999; }
+        #status { margin-top: 15px; padding: 10px; border-radius: 6px; }
+        .success { background: #d1fae5; color: #065f46; }
+        .error { background: #fee2e2; color: #991b1b; }
+
+        #cameraWrap { position: relative; background: #000; border-radius: 8px; overflow: hidden; }
+        #video { width: 100%; display: block; }
+        #canvas { display: none; }
+        #snapBtn {
+            position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
+            width: 60px; height: 60px; border-radius: 50%; background: white;
+            border: 4px solid #ccc; margin: 0;
+        }
+        #preview { width: 100%; border-radius: 8px; display: none; margin-top: 10px; }
+        #retakeBtn { display: none; background: #666; }
+        .locStatus { font-size: 13px; color: #555; margin-top: -4px; margin-bottom: 8px; }
+    </style>
+</head>
+<body>
+    <h1>Report a Civic Issue</h1>
+
+    <input type="text" id="name" placeholder="Your Name" required>
+    <input type="email" id="email" placeholder="Your Email" required>
+
+    <div class="locStatus" id="locStatus">Fetching your location…</div>
+
+    <div id="cameraWrap">
+        <video id="video" autoplay playsinline></video>
+        <button id="snapBtn"></button>
+    </div>
+    <canvas id="canvas"></canvas>
+    <img id="preview">
+    <button id="retakeBtn">Retake Photo</button>
+
+    <button id="submitBtn" disabled>Submit Report</button>
+    <div id="status"></div>
+
+    <script>
+        const video = document.getElementById("video");
+        const canvas = document.getElementById("canvas");
+        const preview = document.getElementById("preview");
+        const cameraWrap = document.getElementById("cameraWrap");
+        const snapBtn = document.getElementById("snapBtn");
+        const retakeBtn = document.getElementById("retakeBtn");
+        const submitBtn = document.getElementById("submitBtn");
+        const statusDiv = document.getElementById("status");
+        const locStatus = document.getElementById("locStatus");
+
+        let capturedBlob = null;
+        let latitude = null, longitude = null;
+
+        // 1. Start live camera (rear camera on phones)
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" }
+                });
+                video.srcObject = stream;
+            } catch (err) {
+                statusDiv.className = "error";
+                statusDiv.textContent = "Camera access denied. Please allow camera permission.";
+            }
+        }
+        startCamera();
+
+        // 2. Get GPS location as soon as page loads
+        navigator.geolocation.getCurrentPosition((position) => {
+            latitude = position.coords.latitude;
+            longitude = position.coords.longitude;
+            locStatus.textContent = `Location locked: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+            checkReady();
+        }, (err) => {
+            locStatus.textContent = "Location access denied — please enable it and reload.";
+        });
+
+        // 3. Snap photo from live video feed
+        snapBtn.addEventListener("click", () => {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext("2d").drawImage(video, 0, 0);
+
+            canvas.toBlob((blob) => {
+                capturedBlob = blob;
+                preview.src = URL.createObjectURL(blob);
+                preview.style.display = "block";
+                cameraWrap.style.display = "none";
+                retakeBtn.style.display = "block";
+
+                // stop camera stream once captured
+                video.srcObject.getTracks().forEach(track => track.stop());
+                checkReady();
+            }, "image/jpeg", 0.9);
+        });
+
+        // 4. Retake
+        retakeBtn.addEventListener("click", () => {
+            preview.style.display = "none";
+            retakeBtn.style.display = "none";
+            cameraWrap.style.display = "block";
+            capturedBlob = null;
+            submitBtn.disabled = true;
+            startCamera();
+        });
+
+        function checkReady() {
+            submitBtn.disabled = !(capturedBlob && latitude && longitude);
+        }
+
+        // 5. Submit
+        submitBtn.addEventListener("click", async () => {
+            const name = document.getElementById("name").value;
+            const email = document.getElementById("email").value;
+
+            if (!name || !email || !capturedBlob) {
+                statusDiv.className = "error";
+                statusDiv.textContent = "Please fill all fields and capture a photo.";
+                return;
+            }
+
+            submitBtn.disabled = true;
+            statusDiv.className = "";
+            statusDiv.textContent = "Uploading and analyzing photo...";
+
+            const formData = new FormData();
+            formData.append("name", name);
+            formData.append("email", email);
+            formData.append("photo", capturedBlob, "capture.jpg");
+            formData.append("latitude", latitude);
+            formData.append("longitude", longitude);
+
+            try {
+                const response = await fetch("/submit-complaint", {
+                    method: "POST",
+                    body: formData
+                });
+                const result = await response.json();
+
+                if (response.ok) {
+                    statusDiv.className = "success";
+                    statusDiv.textContent = `Reported as "${result.issue_type}"! You earned 10 points.`;
+                } else {
+                    statusDiv.className = "error";
+                    statusDiv.textContent = result.error || "Something went wrong.";
+                    submitBtn.disabled = false;
+                }
+            } catch (err) {
+                statusDiv.className = "error";
+                statusDiv.textContent = "Network error. Is the server running?";
+                submitBtn.disabled = false;
+            }
+
+        });
+    
+
+    
+
+    </script>
+</body>
+</html>
